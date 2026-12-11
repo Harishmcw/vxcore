@@ -52,7 +52,8 @@ FileTypeEntry FileTypeEntry::FromJson(const nlohmann::json &json) {
     // Migration for configs written before isSearchable existed.
     const std::string lower_name = ToLowerString(entry.name);
     entry.is_searchable = lower_name == "markdown" || lower_name == "text" ||
-                          lower_name == "mindmap" || lower_name == "typst" || lower_name == "todo";
+                          lower_name == "mindmap" || lower_name == "typst" ||
+                          lower_name == "todo" || lower_name == "richtext";
   }
 
   if (json.contains("displayName") && json["displayName"].is_string()) {
@@ -117,6 +118,7 @@ FileTypesConfig::FileTypesConfig() {
   types.push_back(FileTypeEntry("MindMap", {"mmm", "emind"}, true, "Mind Map", true));
   types.push_back(FileTypeEntry("Typst", {"typst"}, true, "Typst", true));
   types.push_back(FileTypeEntry("TODO", {"todo"}, true, "TODO", true));
+  types.push_back(FileTypeEntry("RichText", {"vhtml"}, true, "Rich Text", true));
   types.push_back(FileTypeEntry("Others", {}, true, "Others", false));
 }
 
@@ -187,16 +189,15 @@ FileTypesConfig FileTypesConfig::FromJson(const nlohmann::json &json) {
     // Only version-0, nonempty saved registries gain Typst. User rows and
     // existing suffix ownership remain authoritative, including empty Typst rows.
     if (input_version == 0 && !config.types.empty() && !config.GetByName("Typst")) {
-      const bool claimed = std::any_of(config.types.begin(), config.types.end(),
-                                       [](const FileTypeEntry &entry) {
-        return std::any_of(entry.suffixes.begin(), entry.suffixes.end(),
-                           [](const std::string &suffix) {
-          return ToLowerString(suffix) == "typst";
-        });
-      });
-      config.types.emplace_back("Typst", claimed ? std::vector<std::string>{}
-                                                 : std::vector<std::string>{"typst"},
-                                true, "Typst", true);
+      const bool claimed =
+          std::any_of(config.types.begin(), config.types.end(), [](const FileTypeEntry &entry) {
+            return std::any_of(
+                entry.suffixes.begin(), entry.suffixes.end(),
+                [](const std::string &suffix) { return ToLowerString(suffix) == "typst"; });
+          });
+      config.types.emplace_back(
+          "Typst", claimed ? std::vector<std::string>{} : std::vector<std::string>{"typst"}, true,
+          "Typst", true);
     }
     // Schema 2 and later preserve deliberate TODO deletion, just as an empty
     // registry or an existing custom TODO row remains authoritative.
@@ -210,6 +211,19 @@ FileTypesConfig FileTypesConfig::FromJson(const nlohmann::json &json) {
       config.types.emplace_back(
           "TODO", claimed ? std::vector<std::string>{} : std::vector<std::string>{"todo"}, true,
           "TODO", true);
+    }
+    // Schema 3 and later preserve deliberate RichText deletion, just as an empty
+    // registry or an existing custom RichText row remains authoritative.
+    if (input_version < 3 && !config.types.empty() && !config.GetByName("RichText")) {
+      const bool claimed =
+          std::any_of(config.types.begin(), config.types.end(), [](const FileTypeEntry &entry) {
+            return std::any_of(
+                entry.suffixes.begin(), entry.suffixes.end(),
+                [](const std::string &suffix) { return ToLowerString(suffix) == "vhtml"; });
+          });
+      config.types.emplace_back(
+          "RichText", claimed ? std::vector<std::string>{} : std::vector<std::string>{"vhtml"},
+          true, "Rich Text", true);
     }
   }
 
